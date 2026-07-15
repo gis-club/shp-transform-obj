@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cesium 地理查看器 · SHP2Model</title>
+  <link rel="stylesheet" href="https://unpkg.com/cesium@1.121.0/Build/Cesium/Widgets/widgets.css">
+  <link rel="stylesheet" href="../shared/styles.css">
+  <script src="https://unpkg.com/cesium@1.121.0/Build/Cesium/Cesium.js"></script>
+</head>
+<body class="workspace">
+  <header class="topbar">
+    <strong>SHP2Model / Cesium 地理场景</strong>
+    <a class="nav-link" href="../viewer/">← 返回模型结构</a>
+    <span class="spacer"></span><span id="status" class="status">LOADING</span>
+  </header>
+  <main class="shell">
+    <aside class="sidebar">
+      <section class="panel"><h2>地理定位</h2><pre id="geo" class="readout">等待 manifest…</pre></section>
+      <section class="panel">
+        <h2>显示控制</h2>
+        <button id="fly" class="wide">飞到模型</button>
+        <label class="check"><input id="modelVisible" type="checkbox" checked> 显示模型</label>
+        <label class="check"><input id="backface" type="checkbox"> 显示背面</label>
+        <label class="check"><input id="enuAxes" type="checkbox" checked> ENU 轴</label>
+        <label class="check"><input id="geoBounds" type="checkbox" checked> 地理 bounds</label>
+        <label class="check">透明度 <input id="opacity" type="range" min="0.1" max="1" step="0.05" value="1"></label>
+      </section>
+    </aside>
+    <section class="viewport"><div id="cesiumContainer" style="width:100%;height:100%"></div><div id="message" class="overlay-message">正在按 manifest anchor 建立 ENU 场景…</div></section>
+    <aside class="sidebar right">
+      <section class="panel"><h2>转换与网格报告</h2><pre id="report" class="readout">等待 report…</pre></section>
+      <section class="panel"><h2>轴约定</h2><pre class="readout">内部/OBJ: X东 Y北 Z上\nGLB: X东 Y上 Z南\nCesium: ENU model matrix\n页面不叠加额外 90° 旋转</pre></section>
+    </aside>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
+

@@ -33,7 +33,6 @@ def test_shapefile_to_obj_glb_manifest_structure_report(tmp_path: Path) -> None:
             input_path,
             output,
             height_field="HEIGHT",
-            build_site=False,
         )
     )
 
@@ -44,6 +43,7 @@ def test_shapefile_to_obj_glb_manifest_structure_report(tmp_path: Path) -> None:
         "model.manifest.json",
         "model.structure.json",
         "report.json",
+        "site",
     }
     assert expected == {path.name for path in output.iterdir()}
     manifest = json.loads((output / "model.manifest.json").read_text(encoding="utf-8"))
@@ -64,3 +64,6 @@ def test_shapefile_to_obj_glb_manifest_structure_report(tmp_path: Path) -> None:
     }
     assert len(scene.geometry) == 4
     assert exported_quality.passed
+    assert (output / "site/viewer/index.html").is_file()
+    assert (output / "site/cesium/index.html").is_file()
+    assert (output / "site/assets/model.glb").read_bytes() == (output / "model.glb").read_bytes()

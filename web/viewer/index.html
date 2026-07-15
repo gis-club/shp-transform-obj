@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>模型结构查看器 · SHP2Model</title>
+  <link rel="stylesheet" href="../shared/styles.css">
+  <script type="importmap">
+    {"imports":{"three":"https://unpkg.com/three@0.169.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.169.0/examples/jsm/"}}
+  </script>
+</head>
+<body class="workspace">
+  <header class="topbar">
+    <strong>SHP2Model / 模型结构</strong>
+    <a class="nav-link" href="../">项目首页</a>
+    <span class="spacer"></span>
+    <span id="status" class="status">LOADING</span>
+    <a id="cesiumLink" class="nav-link" href="../cesium/">进入 Cesium 场景 →</a>
+  </header>
+  <main class="shell">
+    <aside class="sidebar">
+      <section class="panel">
+        <h2>相机与视图</h2>
+        <div class="control-grid">
+          <button id="resetView" class="wide">自动适配 / 重置</button>
+          <button id="perspective">透视</button><button id="orthographic">正交</button>
+          <button data-view="front">前</button><button data-view="back">后</button>
+          <button data-view="left">左</button><button data-view="right">右</button>
+          <button data-view="top">顶</button><button data-view="bottom">底</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>渲染诊断</h2>
+        <label class="check">显示模式 <select id="displayMode"><option value="solid">实体</option><option value="wire">线框</option><option value="combined">实体 + 线框</option></select></label>
+        <label class="check"><input id="normals" type="checkbox"> 面法线</label>
+        <label class="check"><input id="backface" type="checkbox"> 显示背面</label>
+        <label class="check"><input id="grid" type="checkbox" checked> 网格地面</label>
+        <label class="check"><input id="axes" type="checkbox" checked> ENU 坐标轴</label>
+        <label class="check"><input id="bounds" type="checkbox"> 包围盒</label>
+        <label class="check"><input id="issues" type="checkbox"> 高亮诊断构件</label>
+      </section>
+      <section class="panel">
+        <h2>表面分类</h2>
+        <label class="check"><input data-surface="roof" type="checkbox" checked> 屋顶 roof</label>
+        <label class="check"><input data-surface="wall" type="checkbox" checked> 外墙 wall</label>
+        <label class="check"><input data-surface="hole-wall" type="checkbox" checked> 孔洞内墙</label>
+        <label class="check"><input data-surface="base" type="checkbox" checked> 底面 base</label>
+      </section>
+    </aside>
+    <section id="viewport" class="viewport"><div id="message" class="overlay-message">正在加载同一份 model.glb…</div></section>
+    <aside class="sidebar right">
+      <section class="panel"><h2>模型统计 / Python 对照</h2><pre id="stats" class="readout">等待 report…</pre></section>
+      <section class="panel"><h2>包围盒与尺寸</h2><pre id="dimensions" class="readout">等待模型…</pre></section>
+      <section class="panel"><h2>拾取构件</h2><dl id="properties" class="property-list"><dt>提示</dt><dd>点击任一三角形</dd></dl></section>
+      <section class="panel"><h2>诊断</h2><pre id="diagnostics" class="readout">无</pre></section>
+    </aside>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
+
