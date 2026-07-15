@@ -13,7 +13,7 @@ authors = [{ name = "gis-club" }]
 dependencies = [
   "geopandas>=0.14",
   "mapbox-earcut>=1.0.1",
-  "numpy>=1.24",
+  "numpy>=1.24,<2.3",
   "pyproj>=3.6",
   "shapely>=2.0",
   "trimesh>=4.0",

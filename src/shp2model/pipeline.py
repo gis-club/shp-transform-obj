@@ -247,7 +247,8 @@ def validate_exported_model(model_path: Path, manifest_path: Path) -> MeshQualit
     # GLB 使用 float32，各 primitive 独立量化后边界坐标可能有微小差异；
     # 验证拓扑前按亚毫米级精度焊接，不能把导出分组误判为开口网格。
     topology.merge_vertices(merge_tex=True, merge_norm=True, digits_vertex=5)
-    topology.process(validate=True)
+    # 产物来自本项目已验证的三角网格，不调用依赖 SciPy 的连通分量修复；
+    # 这里保持只读复验，直接检查焊接后的边、绕序和有向体积。
     finite = bool(np.isfinite(topology.vertices).all())
     degenerate = int(np.count_nonzero(topology.area_faces <= 1e-12))
     passed = bool(
