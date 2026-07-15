@@ -1,0 +1,62 @@
+# PR 和手动运行时构建完整模型/站点 artifact，但不把生成二进制写回 Git。
+name: Build sample artifact
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: 安装转换器
+        run: python -m pip install ".[dev]"
+      - name: 检查输入字段与 CRS
+        run: shp2model inspect examples/building/building.shp > inspect.json
+      - name: 生成全部产物和双场景站点
+        run: >-
+          shp2model convert examples/building/building.shp
+          --output dist/building --default-height 12 --formats obj,glb
+      - name: 独立重新加载 GLB 验证
+        run: >-
+          shp2model validate dist/building/model.glb
+          --manifest dist/building/model.manifest.json
+      - name: 写入 Job Summary
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path("dist/building/report.json").read_text(encoding="utf-8"))
+          quality = report["meshQuality"]
+          stats = report["stats"]
+          lines = [
+              "## SHP2Model 样例转换",
+              "",
+              f"- 状态：`{report['status']}`",
+              f"- 要素 / 部件：{stats['featuresRead']} / {stats['polygonParts']}",
+              f"- 顶点 / 三角形：{stats['vertices']} / {stats['triangles']}",
+              f"- Watertight：{quality['watertight']}",
+              f"- Non-manifold edges：{quality['nonManifoldEdges']}",
+          ]
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          PY
+      - name: 上传模型、报告和可部署站点
+        uses: actions/upload-artifact@v7
+        with:
+          name: shp2model-building-${{ github.run_id }}
+          path: dist/building
+          retention-days: 14
+          if-no-files-found: error
+

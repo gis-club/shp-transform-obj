@@ -26,7 +26,7 @@ def test_shapefile_to_obj_glb_manifest_structure_report(tmp_path: Path) -> None:
     )
     frame = gpd.GeoDataFrame({"HEIGHT": [15.0]}, geometry=[polygon], crs="EPSG:4326")
     frame.to_file(input_path, engine="pyogrio")
-    output = tmp_path / "result"
+    output = tmp_path / "nested" / "result"
 
     report = convert(
         ConversionOptions(

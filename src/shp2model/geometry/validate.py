@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 import trimesh
 
 from shp2model.domain import MeshData
@@ -105,15 +106,19 @@ def require_valid_mesh(mesh: MeshData, *, require_watertight: bool = True) -> Me
     return report
 
 
-def _triangle_areas(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
+def _triangle_areas(
+    vertices: npt.NDArray[np.float64], faces: npt.NDArray[np.int64]
+) -> npt.NDArray[np.float64]:
     """计算三角形面积，供退化面统计。"""
 
     vectors_a = vertices[faces[:, 1]] - vertices[faces[:, 0]]
     vectors_b = vertices[faces[:, 2]] - vertices[faces[:, 0]]
-    return np.linalg.norm(np.cross(vectors_a, vectors_b), axis=1) * 0.5
+    return np.asarray(np.linalg.norm(np.cross(vectors_a, vectors_b), axis=1) * 0.5)
 
 
-def _count_duplicate_faces(vertices: np.ndarray, faces: np.ndarray) -> int:
+def _count_duplicate_faces(
+    vertices: npt.NDArray[np.float64], faces: npt.NDArray[np.int64]
+) -> int:
     """按坐标而不是顶点索引识别跨表面块的重复共面三角形。"""
 
     rounded = np.round(vertices, decimals=9)
@@ -141,13 +146,13 @@ def _count_normal_errors(mesh: MeshData) -> int:
     return errors
 
 
-def _count_non_manifold_edges(faces: np.ndarray) -> int:
+def _count_non_manifold_edges(faces: npt.NDArray[np.int64]) -> int:
     """统计焊接拓扑中不恰好连接两个三角形的边。"""
 
     counts: dict[tuple[int, int], int] = {}
     for face in faces:
         for first, second in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0])):
-            edge = tuple(sorted((int(first), int(second))))
+            first_index, second_index = int(first), int(second)
+            edge = (min(first_index, second_index), max(first_index, second_index))
             counts[edge] = counts.get(edge, 0) + 1
     return sum(1 for count in counts.values() if count != 2)
-

@@ -98,11 +98,11 @@ def run(argv: Sequence[str] | None = None) -> int:
                 include_base=not args.no_base,
                 metadata_fields=tuple(args.metadata_field),
             )
-            report = convert(options)
-            print(json.dumps(report["stats"], ensure_ascii=False))
+            conversion_report = convert(options)
+            print(json.dumps(conversion_report["stats"], ensure_ascii=False))
         elif args.command == "validate":
-            report = validate_exported_model(args.model, args.manifest)
-            print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+            quality_report = validate_exported_model(args.model, args.manifest)
+            print(json.dumps(quality_report.to_dict(), ensure_ascii=False, indent=2))
         elif args.command == "serve":
             serve_site(
                 args.site,

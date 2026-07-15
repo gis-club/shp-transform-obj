@@ -5,9 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 import numpy as np
+import numpy.typing as npt
 
 from shp2model.domain import FeatureRecord, MeshData, SurfaceRange, SurfaceType
 from shp2model.geometry.triangulate import triangulate_polygon
+
+FloatArray = npt.NDArray[np.float64]
+IntArray = npt.NDArray[np.int64]
 
 
 def extrude_feature(
@@ -24,7 +28,7 @@ def extrude_feature(
         area_abs_tolerance=area_abs_tolerance,
         area_rel_tolerance=area_rel_tolerance,
     )
-    blocks: list[tuple[np.ndarray, np.ndarray, SurfaceType, float]] = []
+    blocks: list[tuple[FloatArray, IntArray, SurfaceType, float]] = []
     top_height = feature.base_height + feature.height
 
     roof_vertices = _with_height(surface.vertices, top_height)
@@ -54,9 +58,9 @@ def extrude_feature(
 def merge_meshes(meshes: Iterable[MeshData]) -> MeshData:
     """按输入顺序合并 mesh，并重写全局顶点/三角形/primitive 区间。"""
 
-    vertices: list[np.ndarray] = []
-    faces: list[np.ndarray] = []
-    normals: list[np.ndarray] = []
+    vertices: list[FloatArray] = []
+    faces: list[IntArray] = []
+    normals: list[FloatArray] = []
     ranges: list[SurfaceRange] = []
     vertex_offset = 0
     triangle_offset = 0
@@ -83,15 +87,15 @@ def merge_meshes(meshes: Iterable[MeshData]) -> MeshData:
     )
 
 
-def _with_height(vertices: np.ndarray, height: float) -> np.ndarray:
+def _with_height(vertices: FloatArray, height: float) -> FloatArray:
     """把二维局部 EN 坐标提升到 ENU Z-up。"""
 
     return np.column_stack((vertices, np.full(len(vertices), height, dtype=np.float64)))
 
 
 def _wall_block(
-    rings: Iterable[np.ndarray], base_height: float, top_height: float
-) -> tuple[np.ndarray, np.ndarray, float]:
+    rings: Iterable[FloatArray], base_height: float, top_height: float
+) -> tuple[FloatArray, IntArray, float]:
     """每条边使用四个独立顶点，确保相邻墙角保持硬边法线。"""
 
     vertices: list[list[float]] = []
@@ -120,13 +124,13 @@ def _wall_block(
 
 def _assemble_blocks(
     feature: FeatureRecord,
-    blocks: list[tuple[np.ndarray, np.ndarray, SurfaceType, float]],
+    blocks: list[tuple[FloatArray, IntArray, SurfaceType, float]],
 ) -> MeshData:
     """把表面块组装为一个部件网格，同时记录结构查看器索引。"""
 
-    all_vertices: list[np.ndarray] = []
-    all_faces: list[np.ndarray] = []
-    all_normals: list[np.ndarray] = []
+    all_vertices: list[FloatArray] = []
+    all_faces: list[IntArray] = []
+    all_normals: list[FloatArray] = []
     ranges: list[SurfaceRange] = []
     vertex_offset = 0
     triangle_offset = 0
@@ -166,7 +170,7 @@ def _assemble_blocks(
     )
 
 
-def _face_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
+def _face_normals(vertices: FloatArray, faces: IntArray) -> FloatArray:
     """直接从最终顶点和绕序计算单位面法线。"""
 
     first = vertices[faces[:, 0]]
@@ -174,10 +178,10 @@ def _face_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
     third = vertices[faces[:, 2]]
     normals = np.cross(second - first, third - first)
     lengths = np.linalg.norm(normals, axis=1)
-    return normals / lengths[:, np.newaxis]
+    return np.asarray(normals / lengths[:, np.newaxis], dtype=np.float64)
 
 
-def _bounds(vertices: np.ndarray) -> dict[str, list[float]]:
+def _bounds(vertices: FloatArray) -> dict[str, list[float]]:
     """生成结构文件可直接展示的局部包围盒。"""
 
     return {"min": vertices.min(axis=0).tolist(), "max": vertices.max(axis=0).tolist()}
@@ -188,4 +192,3 @@ def _primitive_name(feature: FeatureRecord, surface_type: SurfaceType) -> str:
 
     safe_id = "".join(character if character.isalnum() else "_" for character in feature.feature_id)
     return f"feature_{safe_id}_part_{feature.part_index}_{surface_type.replace('-', '_')}"
-

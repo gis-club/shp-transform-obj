@@ -52,9 +52,16 @@ def convert(options: ConversionOptions) -> dict[str, Any]:
         max_features=options.max_features,
     )
     stats.features_read = len(dataset.frame)
+    bounds_values = [float(value) for value in dataset.frame.total_bounds]
+    source_bounds = (
+        bounds_values[0],
+        bounds_values[1],
+        bounds_values[2],
+        bounds_values[3],
+    )
     frame, wgs84_bounds = create_local_frame(
         dataset.source_crs,
-        tuple(float(value) for value in dataset.frame.total_bounds),
+        source_bounds,
         options.anchor,
     )
     timings["readAndCrs"] = time.perf_counter() - stage_started
@@ -149,6 +156,7 @@ def convert(options: ConversionOptions) -> dict[str, Any]:
     quality = require_valid_mesh(mesh, require_watertight=options.include_base)
     timings["geometryAndValidation"] = time.perf_counter() - stage_started
 
+    options.output_dir.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(
         tempfile.mkdtemp(prefix=f".{options.output_dir.name}-", dir=options.output_dir.parent)
     )
@@ -225,7 +233,7 @@ def validate_exported_model(model_path: Path, manifest_path: Path) -> MeshQualit
         raise GeometryError("manifest 不是有效 JSON") from error
     if manifest.get("schemaVersion") != 1:
         raise GeometryError("manifest schemaVersion 不受支持")
-    loaded = trimesh.load(model_path, force="scene")
+    loaded = trimesh.load_scene(model_path)
     geometries = list(loaded.geometry.values())
     if not geometries:
         raise GeometryError("模型文件不包含任何 mesh primitive")

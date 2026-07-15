@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import mapbox_earcut
 import numpy as np
+import numpy.typing as npt
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
@@ -37,7 +38,7 @@ def triangulate_polygon(
     return TriangulatedSurface(vertices, triangles, rings, float(polygon.area))
 
 
-def _extract_rings(polygon: Polygon) -> tuple[np.ndarray, ...]:
+def _extract_rings(polygon: Polygon) -> tuple[npt.NDArray[np.float64], ...]:
     """按 exterior + holes 顺序生成 Earcut 的显式 rings 输入。"""
 
     exterior = np.asarray(polygon.exterior.coords[:-1], dtype=np.float64)[:, :2]
@@ -49,7 +50,7 @@ def _extract_rings(polygon: Polygon) -> tuple[np.ndarray, ...]:
 
 
 def _orient_triangles_counterclockwise(
-    vertices: np.ndarray, triangles: np.ndarray
+    vertices: npt.NDArray[np.float64], triangles: npt.NDArray[np.int64]
 ) -> None:
     """把顶面三角形统一为从 +Z 观察时逆时针。"""
 
@@ -62,8 +63,8 @@ def _orient_triangles_counterclockwise(
 
 def _validate_triangulation(
     polygon: Polygon,
-    vertices: np.ndarray,
-    triangles: np.ndarray,
+    vertices: npt.NDArray[np.float64],
+    triangles: npt.NDArray[np.int64],
     *,
     area_abs_tolerance: float,
     area_rel_tolerance: float,
@@ -93,4 +94,3 @@ def _validate_triangulation(
         raise GeometryError("三角形之间存在面积重叠")
     if abs(union_area - polygon.area) > tolerance:
         raise GeometryError("三角剖分未完整覆盖多边形")
-
