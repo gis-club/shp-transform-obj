@@ -34,6 +34,9 @@ shp2model = "shp2model.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/shp2model"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"web" = "shp2model/web_assets"
+
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"
 testpaths = ["tests"]
