@@ -3,10 +3,15 @@ name: CI
 
 on:
   push:
+    branches: [master]
   pull_request:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   python:
@@ -59,4 +64,3 @@ jobs:
       - name: Vite 多页面构建
         working-directory: web
         run: npm run build
-
