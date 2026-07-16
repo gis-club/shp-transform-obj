@@ -1,0 +1,50 @@
+# 仅主分支或手动触发：在干净 runner 重建并通过网格门禁后发布 Pages。
+name: Deploy Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: 安装项目
+        run: python -m pip install ".[dev]"
+      - name: 测试并生成官方样例站点
+        run: |
+          python -m pytest -q
+          shp2model convert examples/building/building.shp --output dist/building --default-height 12
+          shp2model validate dist/building/model.glb --manifest dist/building/model.manifest.json
+      - name: 上传 Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/building/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+

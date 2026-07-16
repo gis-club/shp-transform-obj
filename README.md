@@ -1,266 +1,190 @@
-# shp-transform-obj
+# shp2model
 
-| [English](README.md) | [中文](README-zh.md) |
+[中文](README-zh.md) · [Architecture and implementation specification](docs/README.md)
 
-A Python tool for converting Shapefile (.shp) files to 3D OBJ files. This tool can transform geospatial data into 3D models that can be used in 3D modeling software.
+`shp2model` is a CRS-aware, testable pipeline that converts polygonal Shapefiles into validated 3D building models. A single conversion produces OBJ/MTL, GLB, reproducibility metadata, mesh diagnostics, source-feature structure mappings, and a deployable two-scene website.
 
-## Our Motivation for Creating This Tool
+This repository replaces the former script chain completely. It does not use Delaunay roof edges as walls, does not approximate projected coordinates as longitude/latitude, and does not depend on the bundled Windows-only Aspose wheel.
 
-The generated OBJ models are converted to GLB format for loading in Cesium. This tool was developed to bridge the gap between geospatial data and 3D web visualization, enabling seamless integration of building footprints into Cesium-based 3D applications. Therefore, the final exported model coordinate system in this tool is consistent with the Cesium coordinate system. If other coordinate systems are needed, modifications must be made accordingly.
+## What is delivered
 
-### Background
-When working with 3D geospatial visualization projects, we often encountered the challenge of converting 2D building footprint data from Shapefiles into 3D models that could be loaded into Cesium for web-based 3D visualization. Existing tools were either too complex, expensive, or didn't provide the specific functionality needed for this workflow.
+For an output directory such as `dist/building`, a successful conversion creates:
 
-### Solution
-This tool provides a streamlined solution that:
-- Converts Shapefile building footprints directly to 3D OBJ models
-- Handles complex polygons with holes automatically
-- Performs accurate coordinate transformations from geographic to 3D space
-- Generates GLB format output for seamless Cesium integration
-- Maintains building height information and geometric accuracy
-
-### Use Case
-The primary use case is for urban planning, architectural visualization, and 3D city modeling where building footprint data needs to be converted into 3D models for web-based visualization platforms like Cesium.
-
-## Features
-
-- 🗺️ **Shapefile Support**: Read and process Shapefile format geospatial data
-- 🔺 **Triangulation Processing**: Automatically convert polygon faces to triangular meshes
-- 🕳️ **Hole Support**: Support complex polygons with holes
-- 🏗️ **3D Modeling**: Generate 3D building models with height information
-- 📐 **Coordinate Conversion**: Convert geographic coordinates to 3D spatial coordinates
-- 🔄 **Rotation Transformation**: Support 2D and 3D coordinate rotation
-- 📁 **OBJ Output**: Generate standard OBJ format 3D model files
-
-## Project Structure
-
-```
-shp-transform-obj/
-├── main.py                    # Main program entry point
-├── shp2obj.py                # Core Shapefile to OBJ conversion module
-├── coordinate.py              # Geographic coordinate conversion utilities
-├── createTriangle.py          # Polygon triangulation algorithms
-├── rotation.py                # 2D/3D coordinate rotation transformations
-├── LICENSE                    # MIT License file
-├── README.md                  # English documentation
-├── README-zh.md              # Chinese documentation
-├── buildings.obj             # Generated 3D model output
-├── buildings.glb             # GLB format 3D model
-├── buildings.txt                # Center point coordinates
-├── aspose_3d-25.3.0-py3-none-win_amd64.whl  # 3D library wheel file
-├── data/                     # Input data directory
-│   ├── building.shp          # Shapefile geometry data
-│   ├── building.shx          # Shapefile index file
-│   ├── building.dbf          # Shapefile attribute data
-│   ├── building.prj          # Shapefile projection file
-│   ├── building.cpg          # Shapefile code page
-│   └── building.qmd          # Shapefile metadata
-└── test/                     # Test and example files
-    ├── normal-polygon.py     # Regular polygon triangulation test
-    └── hole-polygon.py       # Polygon with holes triangulation test
+```text
+dist/building/
+├─ model.obj
+├─ model.mtl
+├─ model.glb
+├─ model.manifest.json
+├─ model.structure.json
+├─ report.json
+└─ site/
+   ├─ index.html
+   ├─ assets/
+   │  ├─ model.glb
+   │  ├─ model.manifest.json
+   │  ├─ model.structure.json
+   │  └─ report.json
+   ├─ viewer/index.html
+   └─ cesium/index.html
 ```
 
-## SHP Data Acquisition
+- OBJ uses local East-North-Up coordinates with Z up.
+- GLB uses the glTF right-handed `(east, up, south)` convention.
+- `model.manifest.json` records the source CRS, WGS84 anchor, axes, bounds, assets, and statistics.
+- `model.structure.json` maps named GLB primitives and triangle ranges to source feature, polygon part, and `roof/wall/hole-wall/base` surface type.
+- `report.json` records options, dependency/runtime versions, repairs, skips, diagnostics, stage timings, and mesh-quality gates.
+- `/viewer/` is the project model inspector; `/cesium/` validates the same GLB in a geographic scene.
 
-We use SHP data downloaded from [https://download.geofabrik.de/](https://download.geofabrik.de/).
+## Geometry guarantees
+
+The geometry core supports Polygon and MultiPolygon, concave rings, multiple holes, mixed winding, repeated closure points, short duplicate edges, and controlled invalid-geometry repair. Mapbox Earcut receives explicit ring-end offsets. Every triangulation is checked for valid indices, positive triangle area, polygon coverage, total area, and overlap.
+
+Extrusion follows these invariants:
+
+- roof triangles face up and base triangles use reversed winding;
+- walls are generated only from exterior and interior boundary rings;
+- every boundary edge generates exactly two wall triangles;
+- hole walls face into the opening;
+- OBJ and GLB share the same topology and indices;
+- closed output must be watertight, winding-consistent, finite, non-degenerate, free of duplicate faces, and have positive signed volume.
+
+## Coordinate model
+
+The source CRS comes from `.prj` or an explicit `--source-crs`. Geometry is transformed with PyProj into a local Azimuthal Equidistant metric frame centered at a public WGS84 anchor. Triangulation never runs directly on longitude/latitude degrees.
+
+```text
+source CRS → WGS84 anchor/bounds → local AEQD East-North metres
+```
+
+Internal/OBJ coordinates are `(E, N, U)`. The GLB exporter applies only the fixed rigid mapping `(E, N, U) → (E, U, -N)`. Cesium builds an `eastNorthUpToFixedFrame` matrix at the manifest anchor and does not add a second manual 90-degree rotation.
 
 ## Installation
 
-### System Requirements
-- Python 3.10
-- Windows/Linux/macOS
-
-### Install Python Packages
+Python 3.10 or newer is required.
 
 ```bash
-pip install geopandas
-pip install numpy
-pip install shapely
-pip install triangle
-pip install geopy
-pip install trimesh
-pip install aspose-threed
-pip install matplotlib
-pip install ./aspose_3d-25.3.0-py3-none-win_amd64.whl
+python -m pip install .
 ```
 
-## Usage
-
-### Basic Usage
-
-1. **Prepare Data**: Place your Shapefile file in the `data/` directory
-2. **Modify Configuration**: Modify file paths and parameters in `main.py`
-3. **Run Program**: Execute the main program
+For development and validation:
 
 ```bash
-python main.py
+python -m pip install ".[dev]"
 ```
 
-### Configuration Parameters
+All production dependencies are cross-platform and installed from PyPI: GeoPandas/Pyogrio, Shapely, PyProj, NumPy, Mapbox Earcut, and Trimesh.
 
-You can modify the following parameters in `main.py`:
+## CLI
 
-```python
-# Input file path
-shapefile_path = r'data\\building.shp'
-
-# Building height (meters)
-buildingHeight = 3
-
-# Output file name
-output_file = 'buildings.obj'
-```
-
-### Example Code
-
-```python
-from shp2obj import shp2obj
-
-if __name__ == '__main__':
-    # Input Shapefile path - contains building footprint data
-    shapefile_path = r'data\\building.shp'
-    
-    # Output OBJ file path - the generated 3D model file
-    obj_path = 'building.obj'
-    
-    # Convert Shapefile to OBJ format without normal vectors
-    # This generates a basic OBJ file suitable for simple 3D visualization
-    shp2obj(shapefile_path, obj_path, is_normal=False)
-
-    # Convert Shapefile to OBJ format with normal vectors
-    # This generates an enhanced OBJ file with vertex normals for better lighting and shading
-    shp2obj(shapefile_path, obj_path, is_normal=True)
-```
-
-## Core Modules
-
-### coordinate.py
-- **Function**: Geographic coordinate conversion
-- **Main Function**: `calculateCoordinate()`
-- **Purpose**: Convert geographic coordinates to 3D spatial coordinates
-
-### createTriangle.py
-- **Function**: Polygon triangulation
-- **Main Functions**: 
-  - `polygonToTriangleNormal()`: Process regular polygons
-  - `polygonToTriangleHole()`: Process polygons with holes
-- **Purpose**: Convert polygon faces to triangular meshes
-
-### rotation.py
-- **Function**: Coordinate rotation transformation
-- **Main Functions**:
-  - `rotate_X()`: Rotate around X-axis
-  - `rotate_Y()`: Rotate around Y-axis
-  - `rotate_Z()`: Rotate around Z-axis
-  - `rotate_2d()`: 2D plane rotation
-
-### normal.py
-- **Function**: Normal vector calculation for 3D models
-- **Main Functions**:
-  - `obj_normals()`: Calculate normal vectors for all faces
-  - `normalized()`: Calculate normalized normal vector for a triangle face
-  - `operate_obj()`: Process OBJ file and generate normals
-- **Purpose**: Generate vertex normals for enhanced lighting and shading in 3D rendering
-
-## Output Format
-
-The generated OBJ file contains:
-- **Vertex Data**: 3D coordinate points
-- **Face Data**: Triangle face definitions
-- **Normal Vectors**: Vertex normals for enhanced lighting (when is_normal=True)
-- **Material Information**: Optional material and texture information
-
-### Basic OBJ File Example (is_normal=False)
-
-```
-# Generated OBJ file
-v 0.0 0.0 0.0
-v 10.0 0.0 0.0
-v 10.0 0.0 10.0
-v 0.0 0.0 10.0
-v 0.0 3.0 0.0
-v 10.0 3.0 0.0
-v 10.0 3.0 10.0
-v 0.0 3.0 10.0
-f 1 2 3
-f 1 3 4
-...
-```
-
-### Enhanced OBJ File Example (is_normal=True)
-
-```
-# Generated OBJ file
-v 0.0 0.0 0.0
-v 10.0 0.0 0.0
-v 10.0 0.0 10.0
-v 0.0 0.0 10.0
-v 0.0 3.0 0.0
-v 10.0 3.0 0.0
-v 10.0 3.0 10.0
-v 0.0 3.0 10.0
-vn 0.0000 -1.0000 0.0000
-vn 0.0000 1.0000 0.0000
-vn 1.0000 0.0000 0.0000
-vn -1.0000 0.0000 0.0000
-f 1//1 2//1 3//1
-f 1//1 3//1 4//1
-f 5//2 8//2 7//2
-f 5//2 7//2 6//2
-...
-```
-
-## Testing
-
-The project includes test files located in the `test/` directory:
+Inspect the dataset without generating models:
 
 ```bash
-python test/normal-polygon.py
+shp2model inspect examples/building/building.shp
 ```
 
-## Important Notes
+Convert to the complete output protocol:
 
-1. **Coordinate System**: Ensure the input Shapefile uses the correct coordinate system (such as WGS84)
-2. **Data Quality**: Input polygons should be valid geometric shapes
-3. **Memory Usage**: Large datasets may require significant memory
-4. **Output Path**: Ensure you have write permissions for the output directory
-5. **buildings.txt**: This file contains the center coordinates used for positioning the 3D model when loading in Cesium
+```bash
+shp2model convert examples/building/building.shp --output dist/building --default-height 12
+```
 
-## Frequently Asked Questions
+Use source attributes for extrusion and base height:
 
-### Q: How to handle large Shapefile files?
-A: You can process them in batches or increase memory limits.
+```bash
+shp2model convert input.shp --output dist/city --height-field HEIGHT --base-field BASE --default-height 10 --default-base 0 --height-scale 1 --invalid-geometry repair --on-feature-error fail
+```
 
-### Q: Generated OBJ file cannot be opened in 3D software?
-A: Check if the OBJ file format is correct and ensure all faces are triangles.
+PowerShell uses the same single-line commands. Important options are:
 
-### Q: Coordinate conversion is inaccurate?
-A: Check the coordinate system settings of the input data.
+- `--formats obj,glb`: one or both formats; the default is both.
+- `--height-field` / `--default-height`: extrusion height, always validated as a finite positive value.
+- `--base-field` / `--default-base`: relative base elevation.
+- `--height-scale`: converts source height units to metres.
+- `--source-crs`: explicit CRS override when `.prj` is absent or must be replaced.
+- `--anchor lon,lat,height`: fixed reproducible geographic anchor.
+- `--invalid-geometry strict|repair|skip`: invalid geometry policy.
+- `--on-feature-error fail|skip`: feature-level failure policy.
+- `--metadata-field FIELD`: repeat to limit properties exposed in `model.structure.json`.
+- `--overwrite`: explicitly replace an existing output directory.
+- `--no-base`: create an open mesh; watertight publication is no longer required.
+- `--no-site`: generate model assets without assembling the two-scene website.
 
-## Contributing
+Conversion uses a sibling temporary directory. The final output directory is replaced only after every requested export and metadata file succeeds, so a failed conversion is not mistaken for a complete build.
 
-We welcome Issue submissions and Pull Requests to improve this project.
+Validate the exported GLB independently against its manifest:
 
-## TODO
+```bash
+shp2model validate dist/building/model.glb --manifest dist/building/model.manifest.json
+```
 
-1. Fix redundant faces in building construction to optimize model efficiency
-2. We will provide corresponding TypeScript code in the future to facilitate web developers' usage
+Serve the generated website locally:
+
+```bash
+shp2model serve dist/building/site --open
+```
+
+Exit codes are stable: `0` success, `2` CLI/configuration, `3` input/CRS, `4` geometry/mesh, `5` export, and `6` preview server.
+
+## Project model inspector
+
+The `/viewer/` scene is a lightweight diagnostic workbench, not an editor. It provides:
+
+- orbit, pan, zoom, automatic fitting, perspective/orthographic cameras, and six orthogonal views;
+- solid, wireframe, solid-plus-wireframe, normal, backface, grid, axes, and bounds controls;
+- independent visibility for roof, exterior wall, hole wall, and base surfaces;
+- triangle picking back to source feature, part, primitive, surface type, height, area, properties, and diagnostics;
+- Python report comparison for counts, watertight state, non-manifold edges, degenerates, duplicates, and volume;
+- issue highlighting and an explicit PASS/WARNING/FAIL publication state.
+
+The browser never triangulates or repairs the mesh.
+
+## Cesium viewer
+
+The `/cesium/` scene loads the exact same `model.glb`, creates the ENU model matrix from `model.manifest.json`, flies to the model bounds, and exposes anchor, ENU axes, WGS84 bounds, visibility, opacity, and backface controls. It uses an ellipsoid scene and needs no Cesium ion token.
+
+## Tests and local checks
+
+```bash
+python -m ruff check src tests
+python -m mypy src/shp2model
+python -m pytest -q
+cd web
+npm ci
+npm audit
+npm run check
+npm run build
+```
+
+The test suite includes unit, property, integration, and regression-oriented cases for concavity, holes, MultiPolygon, winding, repair, wall counts, coordinate axes, height parsing, output metadata, GLB reloading, and deployable site assembly.
+
+## GitHub automation
+
+- `CI`: runs Ruff, strict Mypy, Pytest, sample conversion, exported-GLB validation, npm audit, route checks, and Vite builds across Ubuntu/Windows and Python 3.10/3.12.
+- `Build sample artifact`: inspects and converts the committed sample for pull requests, writes mesh statistics to the job summary, and uploads the complete deployable output.
+- `Deploy Pages`: rebuilds the official sample on `master`, blocks on tests and mesh validation, uploads a Pages artifact, and deploys both viewers with minimum Pages/OIDC permissions.
+
+Generated model binaries remain CI artifacts and are not committed to Git history.
+
+## Repository layout
+
+```text
+src/shp2model/     Python package and CLI
+web/               Vite multi-page model/Cesium viewers
+tests/             unit, property, integration, regression fixtures
+examples/building/ complete sample Shapefile sidecars
+docs/              architecture and implementation specification
+.github/workflows/ CI, sample artifacts, and Pages deployment
+```
+
+## Migration from the legacy scripts
+
+`main.py`, `shp2obj.py`, coordinate/rotation/normal post-processing scripts, visualization-only tests, generated root binaries, and the private Aspose wheel have been removed. Use `shp2model convert` instead. The output axes and metadata are explicit, so legacy `building.txt` center arrays must be replaced with `model.manifest.json` anchor data.
+
+## Scope boundary
+
+The first complete version intentionally does not implement textures, realistic roof shapes, DEM sampling, browser-side SHP upload, LOD, or 3D Tiles. A warning is emitted when a single local frame exceeds the configured span. Large multi-city datasets should use a future tiling pipeline rather than enlarging one GLB.
 
 ## License
 
-This project is licensed under the MIT License. See LICENSE file for details.
-
-## Changelog
-
-### v1.0.1
-- Added support for normal vector generation
-- Enhanced OBJ files with vertex normals for better lighting and shading
-- Dual output mode: basic OBJ and enhanced OBJ with normals
-- Comprehensive English documentation and code comments
-- Added Chinese documentation (README-zh.md)
-
-### v1.0.0
-- Initial version release
-- Support basic Shapefile to OBJ conversion
-- Support triangulation and coordinate conversion
-- Support polygon processing with holes 
+MIT. See [LICENSE](LICENSE).

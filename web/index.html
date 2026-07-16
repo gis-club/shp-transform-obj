@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SHP2Model 双场景验收</title>
+  <link rel="stylesheet" href="./shared/styles.css">
+</head>
+<body class="home">
+  <main class="hero">
+    <div class="eyebrow">SHP2MODEL / VALIDATION WORKSPACE</div>
+    <h1>先验证模型结构，<br>再验证地理位置。</h1>
+    <p>两个场景读取同一次转换生成的 GLB。结构查看器检查三角剖分、墙面、孔洞、法线和源要素映射；Cesium 场景检查经纬度、方向、高度与尺度。</p>
+    <div class="scene-cards">
+      <a class="scene-card" href="./viewer/">
+        <small>场景一 / 推荐先进入</small>
+        <h2>模型结构查看器</h2>
+        <p>轨道相机、六向视图、线框、法线、表面过滤、构件拾取和网格诊断。</p>
+      </a>
+      <a class="scene-card" href="./cesium/">
+        <small>场景二 / 地理验收</small>
+        <h2>Cesium 地理查看器</h2>
+        <p>使用 manifest 锚点建立 ENU model matrix，在地球场景核对位置、朝向和高度。</p>
+      </a>
+    </div>
+    <section class="summary">
+      <span id="status" class="status">LOADING</span>
+      <pre id="summary" class="readout">正在读取 report.json…</pre>
+    </section>
+  </main>
+  <script type="module">
+    // 首页只展示 Python 报告摘要，不执行任何几何修复。
+    import { loadJson, setStatus } from "./shared/assets.js";
+    const status = document.querySelector("#status");
+    const summary = document.querySelector("#summary");
+    try {
+      const report = await loadJson("report.json");
+      setStatus(status, report);
+      summary.textContent = `要素 ${report.stats.featuresRead} · 部件 ${report.stats.polygonParts} · 顶点 ${report.stats.vertices} · 三角形 ${report.stats.triangles}\n` +
+        `watertight ${report.meshQuality.watertight} · non-manifold ${report.meshQuality.nonManifoldEdges} · 体积 ${report.meshQuality.signedVolume.toFixed(3)} m³`;
+    } catch (error) {
+      status.textContent = "FAIL"; status.dataset.status = "FAIL";
+      summary.textContent = error.message;
+    }
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,14 @@
+{
+  "name": "shp2model-viewers",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "node scripts/check-site.mjs"
+  },
+  "devDependencies": {
+    "vite": "8.1.4"
+  }
+}

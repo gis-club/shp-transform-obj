@@ -1,0 +1,89 @@
+/* 双场景共用的深色诊断工作台样式。 */
+:root {
+  color-scheme: dark;
+  font-family: Inter, "Microsoft YaHei", system-ui, sans-serif;
+  --bg: #0b0e14;
+  --panel: #151a24;
+  --panel-2: #1c2330;
+  --line: #30394a;
+  --text: #e8edf5;
+  --muted: #94a0b4;
+  --accent: #58a6ff;
+  --pass: #36c78c;
+  --warning: #f2b84b;
+  --fail: #ff657a;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+body.workspace { height: 100vh; overflow: hidden; }
+a { color: inherit; }
+button, select, input { font: inherit; }
+button, select {
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2);
+  color: var(--text); padding: 7px 10px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+
+.topbar {
+  height: 54px; display: flex; align-items: center; gap: 14px; padding: 0 16px;
+  border-bottom: 1px solid var(--line); background: rgba(13, 17, 24, .96);
+}
+.topbar strong { letter-spacing: .02em; }
+.topbar .spacer { flex: 1; }
+.nav-link { text-decoration: none; color: var(--muted); }
+.nav-link:hover { color: var(--text); }
+.status {
+  min-width: 76px; text-align: center; font-weight: 800; padding: 5px 10px;
+  border: 1px solid currentColor; border-radius: 999px;
+}
+.status[data-status="PASS"] { color: var(--pass); }
+.status[data-status="WARNING"] { color: var(--warning); }
+.status[data-status="FAIL"] { color: var(--fail); }
+
+.shell { height: calc(100vh - 54px); display: grid; grid-template-columns: 280px 1fr 320px; }
+.sidebar { overflow: auto; padding: 14px; background: var(--panel); border-right: 1px solid var(--line); }
+.sidebar.right { border-right: 0; border-left: 1px solid var(--line); }
+.viewport { position: relative; min-width: 0; background: radial-gradient(circle, #1a2230 0, #090c12 72%); }
+.viewport canvas { display: block; width: 100%; height: 100%; }
+.panel { margin-bottom: 16px; }
+.panel h2 { margin: 0 0 9px; font-size: 13px; color: #c8d1df; text-transform: uppercase; letter-spacing: .08em; }
+.control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.control-grid .wide { grid-column: 1 / -1; }
+.check { display: flex; align-items: center; gap: 7px; margin: 7px 0; color: #cad2df; }
+.check input { accent-color: var(--accent); }
+.readout { margin: 0; font: 12px/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: var(--muted); }
+.property-list { margin: 0; display: grid; grid-template-columns: 110px 1fr; gap: 7px 8px; font-size: 12px; }
+.property-list dt { color: var(--muted); }
+.property-list dd { margin: 0; overflow-wrap: anywhere; }
+.overlay-message {
+  position: absolute; inset: 18px auto auto 50%; transform: translateX(-50%); z-index: 3;
+  max-width: 80%; padding: 9px 12px; border-radius: 6px; background: rgba(8, 10, 14, .88);
+  color: var(--muted); pointer-events: none;
+}
+.error { color: var(--fail); }
+
+.home { min-height: 100vh; padding: 6vh max(24px, 8vw); background: radial-gradient(circle at 75% 10%, #183251, var(--bg) 45%); }
+.hero { max-width: 900px; }
+.eyebrow { color: var(--accent); letter-spacing: .15em; text-transform: uppercase; font-weight: 700; }
+.hero h1 { font-size: clamp(40px, 7vw, 78px); line-height: .98; margin: 18px 0; }
+.hero p { max-width: 700px; color: var(--muted); font-size: 18px; line-height: 1.7; }
+.scene-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 42px; }
+.scene-card { display: block; padding: 24px; text-decoration: none; border: 1px solid var(--line); border-radius: 14px; background: rgba(21, 26, 36, .88); }
+.scene-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.scene-card small { color: var(--accent); }
+.scene-card h2 { margin: 10px 0; }
+.scene-card p { font-size: 14px; }
+.summary { margin-top: 26px; padding: 18px; border-left: 3px solid var(--accent); background: rgba(21, 26, 36, .7); }
+
+@media (max-width: 980px) {
+  .shell { grid-template-columns: 220px 1fr; }
+  .sidebar.right { position: absolute; right: 0; top: 54px; bottom: 0; width: 300px; z-index: 4; background: rgba(21, 26, 36, .96); }
+}
+@media (max-width: 700px) {
+  .scene-cards { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+}
+

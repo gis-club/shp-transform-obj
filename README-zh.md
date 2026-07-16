@@ -1,266 +1,190 @@
-# shp-transform-obj
+# shp2model
 
-| [English](README.md) | [中文](README-zh.md) |
+[English](README.md) · [架构与完整实施规格](docs/README.md)
 
-一个用于将Shapefile（.shp）文件转换为3D OBJ文件的Python工具。该工具可以将地理空间数据转换为可在3D建模软件中使用的3D模型。
+`shp2model` 是一条支持真实 CRS、可测试、可复现的 Shapefile 三维建模流水线。一次转换会同时生成 OBJ/MTL、GLB、可复现元数据、网格诊断、源要素结构映射，以及可直接部署的“双场景”Web 站点。
 
-## 我们做这个工具的初衷
+本仓库已经完全替换旧的脚本链路：不会把屋顶剖分内部边拉成墙，不会把任意投影坐标误当经纬度，也不再依赖仓库中的 Windows 专用 Aspose wheel。
 
-生成的OBJ模型会转换为GLB格式，用于在Cesium中加载。这个工具的开发是为了弥合地理空间数据和3D网络可视化之间的差距，实现建筑轮廓与基于Cesium的3D应用程序的无缝集成。因此该工具中最终导出的模型坐标系是跟cesium坐标系一致的，如果是其他坐标系，需要自行修改。
+## 完整交付物
 
-### 背景
-在从事3D地理空间可视化项目时，我们经常遇到将Shapefile中的2D建筑轮廓数据转换为可在Cesium中加载的3D模型的挑战。现有工具要么过于复杂、昂贵，要么无法提供此工作流程所需的特定功能。
+以 `dist/building` 为输出目录时，成功转换会生成：
 
-### 解决方案
-这个工具提供了一个简化的解决方案：
-- 直接将Shapefile建筑轮廓转换为3D OBJ模型
-- 自动处理带孔洞的复杂多边形
-- 执行从地理坐标到3D空间的精确坐标转换
-- 生成GLB格式输出以无缝集成到Cesium
-- 保持建筑高度信息和几何精度
-
-### 使用场景
-主要应用场景是城市规划、建筑可视化和3D城市建模，其中建筑轮廓数据需要转换为3D模型以用于基于Web的可视化平台，如Cesium。
-
-## 功能特性
-
-- 🗺️ **Shapefile支持**: 读取并处理Shapefile格式的地理数据
-- 🔺 **三角化处理**: 自动将多边形面转换为三角网格
-- 🕳️ **孔洞支持**: 支持带孔洞的复杂多边形
-- 🏗️ **3D建模**: 生成具有高度信息的3D建筑模型
-- 📐 **坐标转换**: 将地理坐标转换为3D空间坐标
-- 🔄 **旋转变换**: 支持2D和3D坐标旋转
-- 📁 **OBJ输出**: 生成标准的OBJ格式3D模型文件
-
-## 项目结构
-
-```
-shp-transform-obj/
-├── main.py                    # 主程序入口文件
-├── shp2obj.py                # 核心Shapefile转OBJ转换模块
-├── coordinate.py              # 地理坐标转换工具
-├── createTriangle.py          # 多边形三角化算法
-├── rotation.py                # 2D/3D坐标旋转变换
-├── LICENSE                    # MIT许可证文件
-├── README.md                  # 英文文档
-├── README-zh.md              # 中文文档
-├── buildings.obj             # 生成的3D模型输出
-├── buildings.glb             # GLB格式3D模型
-├── buildings.txt                # 中心点坐标
-├── aspose_3d-25.3.0-py3-none-win_amd64.whl  # 3D库wheel文件
-├── data/                     # 输入数据目录
-│   ├── building.shp          # Shapefile几何数据
-│   ├── building.shx          # Shapefile索引文件
-│   ├── building.dbf          # Shapefile属性数据
-│   ├── building.prj          # Shapefile投影文件
-│   ├── building.cpg          # Shapefile代码页
-│   └── building.qmd          # Shapefile元数据
-└── test/                     # 测试和示例文件
-    ├── normal-polygon.py     # 普通多边形三角化测试
-    └── hole-polygon.py       # 带孔洞多边形三角化测试
+```text
+dist/building/
+├─ model.obj
+├─ model.mtl
+├─ model.glb
+├─ model.manifest.json
+├─ model.structure.json
+├─ report.json
+└─ site/
+   ├─ index.html
+   ├─ assets/
+   │  ├─ model.glb
+   │  ├─ model.manifest.json
+   │  ├─ model.structure.json
+   │  └─ report.json
+   ├─ viewer/index.html
+   └─ cesium/index.html
 ```
 
-## SHP数据获取
+- OBJ 使用局部 East-North-Up、Z-up 坐标。
+- GLB 使用 glTF 右手系 `(东, 上, 南)`。
+- `model.manifest.json` 记录源 CRS、WGS84 锚点、轴、包围盒、资产和统计。
+- `model.structure.json` 把命名 GLB primitive 与三角形区间映射回 source feature、polygon part 和 `roof/wall/hole-wall/base` 表面类型。
+- `report.json` 记录参数、运行时与依赖版本、修复/跳过、诊断、阶段耗时和网格质量门禁。
+- `/viewer/` 是项目模型结构检查器；`/cesium/` 使用同一 GLB 验证地理加载。
 
-我们使用的shp数据是从[https://download.geofabrik.de/](https://download.geofabrik.de/)下载的。
+## 几何正确性保证
 
-## 安装依赖
+几何核心完整支持 Polygon、MultiPolygon、凹多边形、多孔洞、混合环方向、重复闭合点、相邻短重复边和受控无效几何修复。Mapbox Earcut 接收明确的 ring end offsets；每次剖分都会检查索引、三角形面积、多边形覆盖、总面积和重叠。
 
-### 系统要求
-- Python 3.10
-- Windows/Linux/macOS
+拉伸阶段遵守以下不变量：
 
-### 安装Python包
+- 顶面法线朝上，底面反转绕序并朝下；
+- 墙面只来自外环和内环边界；
+- 每条边界边恰好生成两个墙三角形；
+- 孔洞内墙法向朝向开口；
+- OBJ 与 GLB 来自同一份拓扑和索引；
+- 闭合模型必须 watertight、绕序一致、有限、无退化面、无重复面且有向体积为正。
+
+## 坐标系统
+
+源 CRS 来自 `.prj` 或显式 `--source-crs`。PyProj 先获得公开的 WGS84 锚点和地理范围，再建立以锚点为中心的局部 Azimuthal Equidistant 米制投影。所有剖分与建模都在局部米制平面中运行，不直接在经纬度角度上计算。
+
+```text
+source CRS → WGS84 锚点/范围 → 局部 AEQD 东/北米制坐标
+```
+
+内部和 OBJ 使用 `(E, N, U)`；GLB 导出器只执行固定刚体映射 `(E, N, U) → (E, U, -N)`。Cesium 根据 manifest anchor 生成 `eastNorthUpToFixedFrame`，页面不会再叠加第二次手工 90° 旋转。
+
+## 安装
+
+要求 Python 3.10 或更高版本。
 
 ```bash
-pip install geopandas
-pip install numpy
-pip install shapely
-pip install triangle
-pip install geopy
-pip install trimesh
-pip install aspose-threed
-pip install matplotlib
-pip install ./aspose_3d-25.3.0-py3-none-win_amd64.whl
+python -m pip install .
 ```
 
-## 使用方法
-
-### 基本使用
-
-1. **准备数据**: 将你的Shapefile文件放在`data/`目录下
-2. **修改配置**: 在`main.py`中修改文件路径和参数
-3. **运行程序**: 执行主程序
+开发与完整验证：
 
 ```bash
-python main.py
+python -m pip install ".[dev]"
 ```
 
-### 配置参数
+生产依赖全部来自 PyPI 且跨平台：GeoPandas/Pyogrio、Shapely、PyProj、NumPy、Mapbox Earcut 和 Trimesh。
 
-在`main.py`中可以修改以下参数：
+## CLI 使用
 
-```python
-# 输入文件路径
-shapefile_path = r'data\\building.shp'
-
-# 建筑高度（米）
-buildingHeight = 3
-
-# 输出文件名
-output_file = 'buildings.obj'
-```
-
-### 示例代码
-
-```python
-from shp2obj import shp2obj
-
-if __name__ == '__main__':
-    # 输入Shapefile路径 - 包含建筑轮廓数据
-    shapefile_path = r'data\\building.shp'
-    
-    # 输出OBJ文件路径 - 生成的3D模型文件
-    obj_path = 'building.obj'
-    
-    # 转换Shapefile为OBJ格式（不包含法向量）
-    # 生成适用于简单3D可视化的基础OBJ文件
-    shp2obj(shapefile_path, obj_path, is_normal=False)
-
-    # 转换Shapefile为OBJ格式（包含法向量）
-    # 生成带有顶点法向量的增强OBJ文件，提供更好的光照和阴影效果
-    shp2obj(shapefile_path, obj_path, is_normal=True)
-```
-
-## 核心模块说明
-
-### coordinate.py
-- **功能**: 地理坐标转换
-- **主要函数**: `calculateCoordinate()`
-- **作用**: 将地理坐标转换为3D空间坐标
-
-### createTriangle.py
-- **功能**: 多边形三角化
-- **主要函数**: 
-  - `polygonToTriangleNormal()`: 处理普通多边形
-  - `polygonToTriangleHole()`: 处理带孔洞的多边形
-- **作用**: 将多边形面转换为三角网格
-
-### rotation.py
-- **功能**: 坐标旋转变换
-- **主要函数**:
-  - `rotate_X()`: 绕X轴旋转
-  - `rotate_Y()`: 绕Y轴旋转
-  - `rotate_Z()`: 绕Z轴旋转
-  - `rotate_2d()`: 2D平面旋转
-
-### normal.py
-- **功能**: 3D模型法向量计算
-- **主要函数**:
-  - `obj_normals()`: 计算所有面的法向量
-  - `normalized()`: 计算三角形面的归一化法向量
-  - `operate_obj()`: 处理OBJ文件并生成法向量
-- **作用**: 为3D渲染生成顶点法向量，提供增强的光照和阴影效果
-
-## 输出格式
-
-生成的OBJ文件包含：
-- **顶点数据**: 3D坐标点
-- **面数据**: 三角形面片定义
-- **法向量**: 顶点法向量，用于增强光照效果（当is_normal=True时）
-- **材质信息**: 可选的材质和纹理信息
-
-### 基础OBJ文件示例 (is_normal=False)
-
-```
-# Generated OBJ file
-v 0.0 0.0 0.0
-v 10.0 0.0 0.0
-v 10.0 0.0 10.0
-v 0.0 0.0 10.0
-v 0.0 3.0 0.0
-v 10.0 3.0 0.0
-v 10.0 3.0 10.0
-v 0.0 3.0 10.0
-f 1 2 3
-f 1 3 4
-...
-```
-
-### 增强OBJ文件示例 (is_normal=True)
-
-```
-# Generated OBJ file
-v 0.0 0.0 0.0
-v 10.0 0.0 0.0
-v 10.0 0.0 10.0
-v 0.0 0.0 10.0
-v 0.0 3.0 0.0
-v 10.0 3.0 0.0
-v 10.0 3.0 10.0
-v 0.0 3.0 10.0
-vn 0.0000 -1.0000 0.0000
-vn 0.0000 1.0000 0.0000
-vn 1.0000 0.0000 0.0000
-vn -1.0000 0.0000 0.0000
-f 1//1 2//1 3//1
-f 1//1 3//1 4//1
-f 5//2 8//2 7//2
-f 5//2 7//2 6//2
-...
-```
-
-## 测试
-
-项目包含测试文件，位于`test/`目录：
+只读检查字段、CRS、几何类型、有效性与范围：
 
 ```bash
-python test/normal-polygon.py
+shp2model inspect examples/building/building.shp
 ```
 
-## 注意事项
+生成完整产物：
 
-1. **坐标系**: 确保输入的Shapefile使用正确的坐标系（如WGS84）
-2. **数据质量**: 输入的多边形应该是有效的几何形状
-3. **内存使用**: 大型数据集可能需要较多内存
-4. **输出路径**: 确保有写入权限的目录
-5. **buildings.txt**: 此文件包含在Cesium中加载时用于定位3D模型的中心坐标
+```bash
+shp2model convert examples/building/building.shp --output dist/building --default-height 12
+```
 
-## 常见问题
+从属性读取建筑高度和基础高程：
 
-### Q: 如何处理大型Shapefile文件？
-A: 可以分批处理或增加内存限制。
+```bash
+shp2model convert input.shp --output dist/city --height-field HEIGHT --base-field BASE --default-height 10 --default-base 0 --height-scale 1 --invalid-geometry repair --on-feature-error fail
+```
 
-### Q: 生成的OBJ文件无法在3D软件中打开？
-A: 检查OBJ文件格式是否正确，确保所有面都是三角形。
+PowerShell 使用同样的单行命令。主要选项：
 
-### Q: 坐标转换不准确？
-A: 检查输入数据的坐标系设置。
+- `--formats obj,glb`：输出一种或两种格式，默认两者都输出；
+- `--height-field` / `--default-height`：拉伸高度，必须是有限正数；
+- `--base-field` / `--default-base`：相对基础高程；
+- `--height-scale`：把源高度单位缩放到米；
+- `--source-crs`：`.prj` 缺失或需要强制覆盖时使用；
+- `--anchor lon,lat,height`：固定、可复现的地理锚点；
+- `--invalid-geometry strict|repair|skip`：无效几何策略；
+- `--on-feature-error fail|skip`：单要素错误策略；
+- `--metadata-field FIELD`：可重复传入，限制 structure 暴露的源属性；
+- `--overwrite`：明确允许替换已有输出目录；
+- `--no-base`：生成开放网格，此时不要求 watertight；
+- `--no-site`：只生成模型资产，不组装双场景站点。
 
-## 贡献
+转换器先在输出目录同级的临时目录完成全部工作。只有所有要求的格式、JSON 和站点组装都成功后，才会替换最终输出，因此失败任务不会留下被误判为成功的半成品。
 
-欢迎提交Issue和Pull Request来改进这个项目。
+独立重新加载并验证已导出的 GLB：
 
-## TODO
+```bash
+shp2model validate dist/building/model.glb --manifest dist/building/model.manifest.json
+```
 
-1. 修复构建多余的面，使模型精简化
-2. 我们之后会提供对应的ts代码，方便web人员使用
+本地启动双场景站点：
+
+```bash
+shp2model serve dist/building/site --open
+```
+
+退出码固定：`0` 成功、`2` CLI/配置、`3` 输入/CRS、`4` 几何/网格、`5` 导出、`6` 预览服务。
+
+## 场景一：模型结构查看器
+
+`/viewer/` 是项目自带的轻量诊断工作台，不是建模编辑器。它包含：
+
+- 轨道旋转、平移、缩放、自动适配、透视/正交相机和六方向视图；
+- 实体、线框、实体+线框、法线、背面、网格、坐标轴和包围盒开关；
+- 屋顶、外墙、孔洞内墙、底面的独立显隐；
+- 点击三角形回溯 source feature、part、primitive、surface type、高度、面积、属性和诊断；
+- 与 Python report 对照顶点/三角形、watertight、non-manifold、退化面、重复面和体积；
+- 问题构件高亮，以及明确的 PASS/WARNING/FAIL 发布状态。
+
+浏览器不会重新剖分或修复模型，只呈现 Python 生成的真实结果。
+
+## 场景二：Cesium 地理查看器
+
+`/cesium/` 加载与场景一完全相同的 `model.glb`，从 `model.manifest.json` 建立 ENU model matrix，自动飞到模型范围，并提供锚点、ENU 轴、WGS84 bounds、模型显隐、透明度和背面开关。默认使用椭球场景，无需 Cesium ion token。
+
+## 测试与本地门禁
+
+```bash
+python -m ruff check src tests
+python -m mypy src/shp2model
+python -m pytest -q
+cd web
+npm ci
+npm audit
+npm run check
+npm run build
+```
+
+测试覆盖单元、性质、集成和回归方向，包括凹多边形、孔洞、MultiPolygon、环方向、修复、墙面数量、坐标轴、高度字段、输出协议、GLB 重新加载和可部署站点组装。
+
+## GitHub 自动化
+
+- `CI`：在 Ubuntu/Windows、Python 3.10/3.12 上运行 Ruff、严格 Mypy、Pytest、样例转换、导出后 GLB 验证，并运行 npm audit、路由检查和 Vite 构建；
+- `Build sample artifact`：PR 中检查并转换仓库样例，把网格统计写入 Job Summary，上传完整模型与双场景站点；
+- `Deploy Pages`：主分支在干净 runner 重新构建，测试和网格门禁通过后，使用最小 Pages/OIDC 权限同时发布两个场景。
+
+生成的模型二进制只作为 CI artifact，不再写入 Git 历史。
+
+## 仓库结构
+
+```text
+src/shp2model/     Python 包与 CLI
+web/               Vite 多页面模型/Cesium 查看器
+tests/             单元、性质、集成与回归 fixture
+examples/building/ 完整样例 Shapefile sidecar
+docs/              架构与实施规格
+.github/workflows/ CI、样例 artifact 与 Pages
+```
+
+## 从旧版本迁移
+
+旧的 `main.py`、`shp2obj.py`、坐标/旋转/法线后处理脚本、只能肉眼观察的测试、根目录生成物和 Aspose 私有 wheel 均已删除。请改用 `shp2model convert`。旧 `building.txt` 的中心数组缺少 CRS、轴和单位，必须改为读取 `model.manifest.json` 的 anchor。
+
+## 首版范围边界
+
+当前完整首版不包含纹理、真实屋顶、DEM 采样、浏览器上传 SHP、LOD 或 3D Tiles。单一局部坐标跨度超过阈值时会产生警告；跨城市或超大数据应进入后续 3D Tiles 分块方案，而不是继续扩大单个 GLB。
 
 ## 许可证
 
-本项目采用MIT许可证。详见LICENSE文件。
-
-## 更新日志
-
-### v1.0.1
-- 新增法向量生成支持
-- 增强的OBJ文件，包含顶点法向量以提供更好的光照和阴影效果
-- 双重输出模式：基础OBJ文件和带法向量的增强OBJ文件
-- 完善的英文文档和代码注释
-- 新增中文文档支持
-
-### v1.0.0
-- 初始版本发布
-- 支持基本的Shapefile到OBJ转换
-- 支持三角化和坐标转换
-- 支持带孔洞的多边形处理
+MIT，详见 [LICENSE](LICENSE)。
